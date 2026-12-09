@@ -10,25 +10,6 @@ exporter/    Python + RDKit: runs the reaction engine once and writes the data t
 licenses/    font licenses
 ```
 
-## Publish on GitHub Pages
-1. Put this project in a **public** GitHub repository (free Pages sites need a public repo).
-2. In the repo: **Settings → Pages → Build and deployment → Source: Deploy from a branch**,
-   choose branch **main** and folder **/docs**, then Save.
-3. After a minute or two your site is live at `https://<username>.github.io/<repository>/`
-   (shown at the top of the Pages settings).
-
-## Change things
-- **Wording, layout, colors** (`site/src`): `cd site && npm install && npm run dev`, edit, then
-  `npm run build`. The build rewrites `docs/`; commit it.
-- **Reactions or starting molecules** (`exporter/chemistry/reactions.py`, `data.py`):
-  ```bash
-  pip install -r exporter/requirements.txt
-  python exporter/export_site_data.py     # regenerates site/public/data/*
-  cd site && npm install && npm run build
-  ```
-  Then commit the changed files, including `docs/`.
-- Tests: `cd site && npm test` (checks the browser engine against the Python engine and the practice page)
-  and `cd exporter && python -m pytest`.
 
 ## Notes
 - `site/public/data/molecules.json` holds the drawing of every molecule (~3.5 MB, compresses to a few hundred KB).
