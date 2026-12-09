@@ -15,6 +15,9 @@ export default function Home() {
         This website is a static site: everything runs in your browser and nothing you do here is sent to or
         stored on a server. The reactions are computed with RDKit.
       </p>
+      <p>
+        Made by: Dylan Mach
+      </p>
       <p><a href="https://github.com/dylanmach36/synthetic-static">GitHub link</a></p>
     </>
   );
