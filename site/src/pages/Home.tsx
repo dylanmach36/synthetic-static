@@ -1,7 +1,7 @@
 export default function Home() {
   return (
     <>
-      <h2>A tool to practice organic chemistry synthesis problems</h2>
+      <h3>A tool to practice organic chemistry synthesis problems</h3>
       <p>
         Welcome to Synthetic! Synthetic's goal is to help you gain confidence in synthesis problems by
         providing over 10,000 possible problems for you to practice. Practicing takes a single click of
