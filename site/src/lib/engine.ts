@@ -17,6 +17,8 @@ export interface GraphData {
   /** [name, class index, reagent] in the order reactions are tried */
   reactions: [string, number, string][];
   smiles: string[];
+  /** drawing file name (site/public/mol/<name>.svg) for each molecule id */
+  files: string[];
   seeds: number[];
   /** molecule id -> [reaction index, product ids][] for every expandable molecule */
   expansions: Record<string, [number, number[]][]>;
@@ -34,7 +36,6 @@ export class Bank {
   edgeCount = 0;
   private adj: Map<number, number>[] = []; // local node -> (local neighbour -> reaction index)
   private pairs: number[][] = Array.from({ length: MAX_PATH_STEPS + 1 }, () => []);
-  private parents: Int32Array[] = [];
 
   constructor(private data: GraphData, allowed: boolean[]) {
     const local = new Map<number, number>();
@@ -72,26 +73,32 @@ export class Bank {
     this.computePaths();
   }
 
-  private computePaths(): void {
-    const n = this.nodeIds.length;
-    for (let s = 0; s < n; s++) {
-      const parent = new Int32Array(n).fill(-1);
-      parent[s] = s;
-      let next = [s];
-      for (let level = 1; level <= MAX_PATH_STEPS && next.length; level++) {
-        const current = next;
-        next = [];
-        for (const v of current) {
-          for (const w of this.adj[v].keys()) {
-            if (parent[w] === -1) {
-              parent[w] = v;
-              next.push(w);
-              this.pairs[level].push(s * n + w);
-            }
+  /** Breadth-first search from `source`; returns each node's parent (-1 = unreached) and calls `visit` per new node. */
+  private bfs(source: number, visit?: (node: number, level: number) => void): Int32Array {
+    const parent = new Int32Array(this.nodeIds.length).fill(-1);
+    parent[source] = source;
+    let next = [source];
+    for (let level = 1; level <= MAX_PATH_STEPS && next.length; level++) {
+      const current = next;
+      next = [];
+      for (const v of current) {
+        for (const w of this.adj[v].keys()) {
+          if (parent[w] === -1) {
+            parent[w] = v;
+            next.push(w);
+            visit?.(w, level);
           }
         }
       }
-      this.parents.push(parent);
+    }
+    return parent;
+  }
+
+  /** Lists every (start, end) pair by path length. Only pair codes are kept, not the paths. */
+  private computePaths(): void {
+    const n = this.nodeIds.length;
+    for (let s = 0; s < n; s++) {
+      this.bfs(s, (w, level) => this.pairs[level].push(s * n + w));
     }
   }
 
@@ -123,7 +130,7 @@ export class Bank {
   }
 
   private reconstruct(source: number, target: number): Problem {
-    const parent = this.parents[source];
+    const parent = this.bfs(source); // same search as above, so the same shortest path
     const local: number[] = [target];
     while (local[local.length - 1] !== source) local.push(parent[local[local.length - 1]]);
     local.reverse();

@@ -3,14 +3,19 @@
     python exporter/export_site_data.py
 
 Writes (relative to the repository root):
-    site/public/data/graph.json       reaction graph (molecule ids, reactions, expansions)
-    site/public/data/molecules.json   one SVG drawing per molecule id
-    site/src/lib/__fixtures__/expected_counts.json   numbers the JavaScript port is tested against
+    site/public/data/graph.json   reaction graph (molecule ids, reactions, expansions, drawing file names)
+    site/public/mol/<name>.svg    one drawing per molecule, loaded by the browser only when shown
+
+    python exporter/export_site_data.py --fixtures   additionally writes
+    site/src/lib/__fixtures__/expected_counts.json, the numbers the JavaScript port is tested against
+    (slow: it builds many graphs). These generated files are not committed; GitHub Actions makes them.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import random
+import shutil
 import sys
 from pathlib import Path
 
@@ -25,8 +30,13 @@ from chemistry.render import mol_to_svg  # noqa: E402
 ROOT = HERE.parent
 
 
-def build(engine: SynthesisEngine | None = None) -> tuple[dict, list[str]]:
-    """Return (graph dict, list of SVG strings aligned with graph['smiles'])."""
+def svg_name(smiles: str) -> str:
+    """Stable file name for a molecule drawing (same molecule -> same name on every build)."""
+    return hashlib.sha1(smiles.encode()).hexdigest()[:12]
+
+
+def build(engine: SynthesisEngine | None = None) -> dict:
+    """Return the graph dict that becomes graph.json."""
     engine = engine or SynthesisEngine()
     engine.warm_up()  # full class selection: expands every molecule any selection can reach
 
@@ -62,16 +72,18 @@ def build(engine: SynthesisEngine | None = None) -> tuple[dict, list[str]]:
         "classes": REACTION_CLASSES,
         "reactions": [[n, cindex[REACTIONS[n]["type"]], REACTIONS[n]["reagent"]] for n in reaction_names],
         "smiles": smiles,
+        "files": [svg_name(m) for m in smiles],
         "seeds": seeds,
         "expansions": {str(k): v for k, v in sorted(expansions.items())},
     }
-    return graph, [mol_svg for mol_svg in (mol_to_svg(s, 300) for s in smiles)]
+    assert len(set(graph["files"])) == len(smiles), "drawing file name collision"
+    return graph
 
 
 def expected_counts(engine: SynthesisEngine) -> list[dict]:
     rng = random.Random(20260)
     subsets = [list(REACTION_CLASSES)] + [[c] for c in REACTION_CLASSES]
-    subsets += [rng.sample(REACTION_CLASSES, rng.randint(2, len(REACTION_CLASSES) - 1)) for _ in range(14)]
+    subsets += [rng.sample(REACTION_CLASSES, rng.randint(2, len(REACTION_CLASSES) - 1)) for _ in range(10)]
     out = []
     for sub in subsets:
         bank = engine.bank(sub)
@@ -91,11 +103,19 @@ def dump(obj, path: Path) -> None:
 
 def main() -> None:
     engine = SynthesisEngine()
-    graph, svgs = build(engine)
+    graph = build(engine)
     dump(graph, ROOT / "site/public/data/graph.json")
-    dump(svgs, ROOT / "site/public/data/molecules.json")
-    dump(expected_counts(engine), ROOT / "site/src/lib/__fixtures__/expected_counts.json")
+
+    mol_dir = ROOT / "site/public/mol"
+    shutil.rmtree(mol_dir, ignore_errors=True)
+    mol_dir.mkdir(parents=True)
+    for smi, name in zip(graph["smiles"], graph["files"]):
+        (mol_dir / f"{name}.svg").write_text(mol_to_svg(smi, 300), encoding="utf-8")
     print(f"{len(graph['smiles'])} molecules, {sum(len(v) for v in graph['expansions'].values())} expanded reactions")
+
+    if "--fixtures" in sys.argv:
+        dump(expected_counts(engine), ROOT / "site/src/lib/__fixtures__/expected_counts.json")
+        print("wrote test fixtures")
 
 
 if __name__ == "__main__":

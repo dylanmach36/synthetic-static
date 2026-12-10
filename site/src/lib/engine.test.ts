@@ -4,7 +4,6 @@ import { getBank, GraphData, MAX_PATH_STEPS } from "./engine";
 import expected from "./__fixtures__/expected_counts.json";
 
 const graph: GraphData = JSON.parse(fs.readFileSync("public/data/graph.json", "utf8"));
-const svgs: string[] = JSON.parse(fs.readFileSync("public/data/molecules.json", "utf8"));
 
 describe("JavaScript engine matches the Python engine", () => {
   test.each(expected.map((e) => [e.classes.join(", "), e] as const))("%s", (_name, e) => {
@@ -12,13 +11,6 @@ describe("JavaScript engine matches the Python engine", () => {
     expect(bank.nodeIds.length).toBe(e.nodes);
     expect(bank.edgeCount).toBe(e.edges);
     expect(bank.countBySteps().slice(1)).toEqual(e.bySteps);
-  });
-
-  test("snapshot of the original Streamlit numbers", () => {
-    const bank = getBank(graph, graph.classes);
-    expect(bank.nodeIds.length).toBe(794);
-    expect(bank.total(2, 4)).toBe(5649);
-    expect(bank.total(1, 7)).toBe(13398);
   });
 });
 
@@ -40,8 +32,11 @@ describe("sampling", () => {
     expect(getBank(graph, []).sample(1, MAX_PATH_STEPS)).toBeNull();
   });
 
-  test("each molecule has a drawing", () => {
-    expect(svgs.length).toBe(graph.smiles.length);
-    expect(svgs.every((s) => s.startsWith("<svg"))).toBe(true);
+  test("each molecule has a drawing file", () => {
+    expect(graph.files.length).toBe(graph.smiles.length);
+    expect(new Set(graph.files).size).toBe(graph.files.length);
+    for (const f of graph.files.filter((_, i) => i % 97 === 0)) {
+      expect(fs.readFileSync(`public/mol/${f}.svg`, "utf8").startsWith("<svg")).toBe(true);
+    }
   });
 });

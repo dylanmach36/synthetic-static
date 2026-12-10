@@ -1,26 +1,17 @@
 import type { GraphData } from "./engine";
 
-export interface SiteData {
-  graph: GraphData;
-  /** SVG drawing for each molecule id */
-  svgs: string[];
-}
-
 async function fetchJson<T>(path: string): Promise<T> {
   const res = await fetch(import.meta.env.BASE_URL + path);
   if (!res.ok) throw new Error(`Could not load ${path} (${res.status})`);
   return res.json();
 }
 
-let cached: Promise<SiteData> | null = null;
+let cached: Promise<GraphData> | null = null;
 
-/** Loads the reaction graph and drawings once per page visit. */
-export function loadSiteData(): Promise<SiteData> {
+/** Loads the reaction graph once per page visit (drawings are separate files, loaded when shown). */
+export function loadGraph(): Promise<GraphData> {
   if (!cached) {
-    cached = Promise.all([
-      fetchJson<GraphData>("data/graph.json"),
-      fetchJson<string[]>("data/molecules.json"),
-    ]).then(([graph, svgs]) => ({ graph, svgs }));
+    cached = fetchJson<GraphData>("data/graph.json");
     cached.catch(() => { cached = null; }); // allow a retry after a failure
   }
   return cached;

@@ -1,12 +1,14 @@
 """Reaction library.
 
-Copied verbatim from the original Streamlit page (app_pages/Synthesis.py,
-lines 123-745), including the commented-out work-in-progress reactions.
+Copied from the original Streamlit page (app_pages/Synthesis.py), including the
+commented-out work-in-progress reactions, with two changes: the benzene-only EAS entries
+were replaced by chemistry/eas.py, and nitro reduction now keeps ring substituents.
 To add a reaction, add an entry to REACTIONS below.
 """
 from rdkit.Chem import AllChem
 
 from .data import GRIGNARD_GROUPS, SULFIDE_GROUPS
+from .eas import build_eas_reactions
 
 def make_grignard_reactions(group_smiles):
 
@@ -352,14 +354,14 @@ REACTIONS = {
         )]
     },
 
-    "Reduction of Nitrobenzene": {
+    "Reduction of Nitroarene": {
         "type": "Reduction",
         "reagent": "Zn, HCl",
         "exhaustive": "yes",
         "forbidden": [],
         "selectivity": "none",
         "rxn": [AllChem.ReactionFromSmarts(
-            "[c:1]1[c:2][c:3]([N+](=O)[O-])[c:4][c:5][c:6]1>>c1ccc(cc1)N"
+            "[c:1]-[N+](=O)[O-]>>[c:1]-[NH2]"
         )]
     },
 
@@ -500,39 +502,6 @@ REACTIONS = {
     # AROMATIC
     # ==================================================
 
-    "Nitration": {
-        "type": "EAS",
-        "reagent": "HNO3/H2SO4",
-        "exhaustive": "no",
-        "forbidden": [],
-        "selectivity": "none",
-        "rxn": [AllChem.ReactionFromSmarts(
-            "[cH1:1]1[cH1:2][cH1:3][cH1:4][cH1:5][cH1:6]1>>[c:1]1[c:2][c:3]([N+](=O)[O-])[c:4][c:5][c:6]1"
-        )]
-    },
-
-    "Aromatic Bromination": {
-        "type": "EAS",
-        "reagent": "Br2/FeBr3",
-        "exhaustive": "no",
-        "forbidden": [],
-        "selectivity": "none",
-        "rxn": [AllChem.ReactionFromSmarts(
-            "[cH1:1]1[cH1:2][cH1:3][cH1:4][cH1:5][cH1:6]1>>[c:1]1([Br])[cH1:2][cH1:3][cH1:4][cH1:5][cH1:6]1"
-        )]
-    },
-
-    "Aromatic Chlorination": {
-        "type": "EAS",
-        "reagent": "Cl2/AlCl3",
-        "exhaustive": "no",
-        "forbidden": [],
-        "selectivity": "none",
-        "rxn": [AllChem.ReactionFromSmarts(
-            "[cH1:1]1[cH1:2][cH1:3][cH1:4][cH1:5][cH1:6]1>>[c:1]1([Cl])[cH1:2][cH1:3][cH1:4][cH1:5][cH1:6]1"
-        )]
-    },
-
     "Arenediazonium Salt Preparation": {
         "type": "Sandmeyer",
         "reagent": "NaNO2, HCl",
@@ -631,3 +600,6 @@ for name, fragment in SULFIDE_GROUPS.items():
         "selectivity": "none",
         "rxn": make_sulfide_reactions(fragment)
     }
+
+# Electrophilic aromatic substitution (directing groups, Friedel-Crafts rearrangements, ...)
+REACTIONS.update(build_eas_reactions())

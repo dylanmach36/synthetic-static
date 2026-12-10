@@ -1,5 +1,7 @@
-/** Shows a molecule drawing. The SVG is a data URI in an <img>, so it never becomes page markup. */
-export default function MoleculeImage({ svg, smiles, width }: { svg: string; smiles: string; width: number }) {
-  const src = `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
-  return <img className="molecule" src={src} alt={`Molecule ${smiles}`} style={{ width: "100%", maxWidth: width }} />;
+/** Shows one molecule drawing (an SVG file loaded on demand and cached by the browser). */
+export default function MoleculeImage({ file, smiles, width }: { file: string; smiles: string; width: number }) {
+  return (
+    <img className="molecule" src={`${import.meta.env.BASE_URL}mol/${file}.svg`} alt={`Molecule ${smiles}`}
+         loading="lazy" decoding="async" style={{ width: "100%", maxWidth: width, aspectRatio: "1 / 1" }} />
+  );
 }

@@ -1,9 +1,9 @@
 import type { ReactNode } from "react";
 
-/** Subscripts digits after letters (H2O -> H₂O) and superscripts "+" (H3O+). */
+/** Subscripts digits after letters or ) (H2O -> H₂O, (CH3)3CCl) and superscripts "+" (H3O+). */
 function formatLine(line: string): ReactNode[] {
   const out: ReactNode[] = [];
-  const re = /([A-Za-z])(\d+)|\+/g;
+  const re = /([A-Za-z)])(\d+)|\+/g;
   let last = 0, key = 0, m: RegExpExecArray | null;
   while ((m = re.exec(line))) {
     if (m.index > last) out.push(line.slice(last, m.index));
