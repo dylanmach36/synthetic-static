@@ -6,7 +6,7 @@ body { margin: 0; font-family: "Nunito Sans Variable", system-ui, sans-serif; co
 h1, h2, h3 { font-family: computermodern, Georgia, serif; font-weight: 400; }
 a { color: var(--accent); }
 
-.layout { display: grid; grid-template-columns: 220px 1fr; grid-template-areas: "h h" "n m"; min-height: 100vh; }
+.layout { display: grid; grid-template-columns: 220px 1fr; grid-template-rows: auto 1fr; grid-template-areas: "h h" "n m"; min-height: 100vh; }
 header { grid-area: h; padding: 0 2rem; border-bottom: 1px solid var(--border); }
 header h1 { margin: .6rem 0; font-size: 2rem; }
 nav { grid-area: n; background: var(--muted); padding: 1rem .75rem; display: flex; flex-direction: column; gap: .25rem; }
@@ -14,7 +14,7 @@ nav a { padding: .5rem .75rem; border-radius: .5rem; color: inherit; text-decora
 nav a.active { background: #e6e7e3; font-weight: 600; }
 main { grid-area: m; padding: 1.5rem 2rem 4rem; max-width: 1200px; }
 @media (max-width: 720px) {
-  .layout { grid-template-columns: 1fr; grid-template-areas: "h" "n" "m"; }
+  .layout { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr; grid-template-areas: "h" "n" "m"; }
   nav { flex-direction: row; overflow-x: auto; }
   nav a { white-space: nowrap; }
   main { padding: 1rem; }
