@@ -17,7 +17,7 @@ export default function Home() {
       <p>
         Created by: Dylan Mach
       </p>
-      <p><a href="https://github.com/dylanmach36/synthetic">GitHub link</a></p>
+      <p><a href="https://github.com/dylanmach36/synthetic-static">GitHub link</a></p>
     </>
   );
 }
