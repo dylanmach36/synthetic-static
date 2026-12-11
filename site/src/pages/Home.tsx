@@ -4,7 +4,7 @@ export default function Home() {
       <h2>A tool to practice organic chemistry synthesis problems</h2>
       <p>
         Welcome to Synthetic! Synthetic's goal is to help you gain confidence in synthesis problems by
-        providing over 10,000 possible problems for you to practice. Practicing takes a single click of
+        providing over 500,000 possible problems for you to practice. Practicing takes a single click of
         a button, and answers are provided for each problem. Synthetic is a free tool and will always be free.
       </p>
       <p>
@@ -12,8 +12,10 @@ export default function Home() {
         this website, you can post an issue on the GitHub.
       </p>
       <p>
-        This website is a static site: everything runs in your browser and nothing you do here is sent to or
-        stored on a server. The reactions are computed with RDKit.
+        The reactions are computed with RDKit. Thank you to RDKit for making this website possible.
+      </p>
+      <p>
+        Created by: Dylan Mach
       </p>
       <p><a href="https://github.com/dylanmach36/synthetic">GitHub link</a></p>
     </>
