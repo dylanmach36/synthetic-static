@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 /** Subscripts digits after letters or ) (H2O -> H₂O, (CH3)3CCl) and superscripts "+" (H3O+). */
 function formatLine(line: string): ReactNode[] {
@@ -30,5 +30,19 @@ export function Arrow() {
     <svg className="arrow" viewBox="0 0 60 12" width="60" height="12" aria-hidden="true">
       <path d="M0 6H56M50 1l6 5-6 5" fill="none" stroke="currentColor" strokeWidth="1.5" />
     </svg>
+  );
+}
+
+/** One or more valid reagents for a step, separated by "or". */
+export function Reagents({ options }: { options: string[] }) {
+  return (
+    <div className="reagents">
+      {options.map((text, i) => (
+        <Fragment key={i}>
+          {i > 0 && <div className="or">or</div>}
+          <Reagent text={text} />
+        </Fragment>
+      ))}
+    </div>
   );
 }

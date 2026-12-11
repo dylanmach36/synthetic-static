@@ -49,3 +49,6 @@ form.card label { display: block; margin-bottom: 1rem; }
 .dim { opacity: .5; transition: opacity .15s; }
 .error { color: #b00020; }
 .success { color: #1b7f3b; }
+.hint { color: #6b6f76; font-size: .9rem; margin-top: -.5rem; }
+.reagents { display: flex; flex-direction: column; align-items: center; }
+.reagents .or { font-size: .8rem; color: #6b6f76; margin: .15rem 0; }

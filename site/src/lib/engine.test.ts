@@ -11,6 +11,44 @@ describe("JavaScript engine matches the Python engine", () => {
     expect(bank.nodeIds.length).toBe(e.nodes);
     expect(bank.edgeCount).toBe(e.edges);
     expect(bank.countBySteps().slice(1)).toEqual(e.bySteps);
+    expect(bank.countAromaticBySteps().slice(1)).toEqual(e.aromaticBySteps);
+  });
+});
+
+// small deterministic random generator so the share test cannot flake
+function seeded(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+describe("balanced sampling", () => {
+  test("aromatic and non-aromatic problems are drawn about half each", () => {
+    const bank = getBank(graph, graph.classes);
+    const rng = seeded(1);
+    let aromatic = 0;
+    const draws = 4000;
+    for (let i = 0; i < draws; i++) aromatic += graph.aromatic[bank.sample(2, 4, rng)!.path[0]];
+    expect(aromatic / draws).toBeGreaterThan(0.46);
+    expect(aromatic / draws).toBeLessThan(0.54);
+  });
+
+  test("a selection with only one kind of problem still works", () => {
+    const bank = getBank(graph, ["EAS"]);
+    expect(bank.total(2, 4, 0)).toBe(0);
+    const rng = seeded(2);
+    for (let i = 0; i < 200; i++) expect(graph.aromatic[bank.sample(2, 4, rng)!.path[0]]).toBe(1);
+  });
+
+  test("the share can be changed", () => {
+    const bank = getBank(graph, graph.classes);
+    const rng = seeded(3);
+    let aromatic = 0;
+    for (let i = 0; i < 2000; i++) aromatic += graph.aromatic[bank.sample(2, 4, rng, 0.1)!.path[0]];
+    expect(aromatic / 2000).toBeLessThan(0.15);
   });
 });
 
@@ -22,9 +60,23 @@ describe("sampling", () => {
       expect(p.path.length - 1).toBeGreaterThanOrEqual(2);
       expect(p.path.length - 1).toBeLessThanOrEqual(5);
       expect(p.reagents.length).toBe(p.path.length - 1);
-      expect(p.reagents.every((r) => r.length > 0)).toBe(true);
+      expect(p.reagents.every((options) => options.length > 0 && options.every((r) => r.length > 0))).toBe(true);
       expect(new Set(p.path).size).toBe(p.path.length); // a shortest path never repeats a molecule
     }
+  });
+
+  test("a step shows every valid reagent once", () => {
+    // 1-chloropropane and 2-chloropropane both give isopropylbenzene; PCC and CrO3 both give a ketone
+    const bank = getBank(graph, graph.classes);
+    const rng = seeded(7);
+    let withAlternatives = 0;
+    for (let i = 0; i < 3000; i++) {
+      for (const options of bank.sample(1, 3, rng)!.reagents) {
+        expect(new Set(options).size).toBe(options.length);
+        if (options.length > 1) withAlternatives++;
+      }
+    }
+    expect(withAlternatives).toBeGreaterThan(0);
   });
 
   test("impossible selections return null", () => {

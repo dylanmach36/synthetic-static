@@ -7,9 +7,15 @@
  * between every pair of molecules, and pick a problem uniformly at random.
  * Tests compare its counts with the Python engine.
  */
-export const MAX_NODES = 5000;
+export const MAX_NODES = 20000;  // must match exporter/chemistry/engine.py
 export const MAX_DEPTH = 3;
 export const MAX_PATH_STEPS = 7;
+/**
+ * When a selection offers both aromatic and non-aromatic problems, this fraction of drawn problems
+ * is aromatic. Without it the (much larger) group would almost always win. Aromatic rings are never
+ * destroyed by any reaction, so a whole path is aromatic exactly when its starting molecule is.
+ */
+export const AROMATIC_SHARE = 0.5;
 
 export interface GraphData {
   version: number;
@@ -19,6 +25,8 @@ export interface GraphData {
   smiles: string[];
   /** drawing file name (site/public/mol/<name>.svg) for each molecule id */
   files: string[];
+  /** 1 if the molecule contains an aromatic ring */
+  aromatic: number[];
   seeds: number[];
   /** molecule id -> [reaction index, product ids][] for every expandable molecule */
   expansions: Record<string, [number, number[]][]>;
@@ -27,15 +35,16 @@ export interface GraphData {
 export interface Problem {
   /** molecule ids from start to end */
   path: number[];
-  /** reagent for each step (one fewer than path) */
-  reagents: string[];
+  /** For each step (one fewer than path): every valid reagent, e.g. ["PCC", "CrO3/H2SO4"] */
+  reagents: string[][];
 }
 
 export class Bank {
   readonly nodeIds: number[] = [];
   edgeCount = 0;
-  private adj: Map<number, number>[] = []; // local node -> (local neighbour -> reaction index)
-  private pairs: number[][] = Array.from({ length: MAX_PATH_STEPS + 1 }, () => []);
+  private adj: Map<number, number[]>[] = []; // local node -> (local neighbour -> reaction indices that give it)
+  // pairs[group][k]: (start, end) pair codes with a k-step shortest path; group 1 = aromatic start
+  private pairs: number[][][] = [0, 1].map(() => Array.from({ length: MAX_PATH_STEPS + 1 }, () => []));
 
   constructor(private data: GraphData, allowed: boolean[]) {
     const local = new Map<number, number>();
@@ -64,8 +73,13 @@ export class Bank {
         if (!allowed[data.reactions[r][1]]) continue;
         for (const p of products) {
           const lp = addNode(p);
-          if (!this.adj[lu].has(lp)) this.edgeCount++;
-          this.adj[lu].set(lp, r); // a later reaction for the same pair replaces the earlier one
+          const known = this.adj[lu].get(lp);
+          if (!known) {
+            this.adj[lu].set(lp, [r]);
+            this.edgeCount++;
+          } else if (!known.includes(r)) {
+            known.push(r); // another reaction that gives the same product: keep it as an alternative
+          }
           if (!seen.has(p)) { seen.add(p); queue.push([p, depth + 1]); }
         }
       }
@@ -98,28 +112,43 @@ export class Bank {
   private computePaths(): void {
     const n = this.nodeIds.length;
     for (let s = 0; s < n; s++) {
-      this.bfs(s, (w, level) => this.pairs[level].push(s * n + w));
+      const group = this.data.aromatic[this.nodeIds[s]] ? 1 : 0;
+      this.bfs(s, (w, level) => this.pairs[group][level].push(s * n + w));
     }
   }
 
   /** Number of (start, end) pairs whose shortest path has exactly k steps, for k = 0..7. */
   countBySteps(): number[] {
-    return this.pairs.map((p) => p.length);
+    return this.pairs[0].map((p, k) => p.length + this.pairs[1][k].length);
   }
 
-  total(minSteps: number, maxSteps: number): number {
+  /** The same, for aromatic starting molecules only. */
+  countAromaticBySteps(): number[] {
+    return this.pairs[1].map((p) => p.length);
+  }
+
+  /** Number of problems with min <= steps <= max; `group` 0/1 restricts to non-aromatic/aromatic. */
+  total(minSteps: number, maxSteps: number, group?: 0 | 1): number {
     let t = 0;
-    for (let k = Math.max(1, minSteps); k <= Math.min(MAX_PATH_STEPS, maxSteps); k++) t += this.pairs[k].length;
+    for (let k = Math.max(1, minSteps); k <= Math.min(MAX_PATH_STEPS, maxSteps); k++) {
+      if (group !== 1) t += this.pairs[0][k].length;
+      if (group !== 0) t += this.pairs[1][k].length;
+    }
     return t;
   }
 
-  sample(minSteps: number, maxSteps: number, rng: () => number = Math.random): Problem | null {
-    const total = this.total(minSteps, maxSteps);
-    if (total === 0) return null;
+  /** Draws a problem. Both groups are weighted by `aromaticShare` when each has problems in range. */
+  sample(
+    minSteps: number, maxSteps: number, rng: () => number = Math.random, aromaticShare: number = AROMATIC_SHARE,
+  ): Problem | null {
+    const aromatic = this.total(minSteps, maxSteps, 1);
+    const other = this.total(minSteps, maxSteps, 0);
+    if (aromatic + other === 0) return null;
+    const group: 0 | 1 = other === 0 ? 1 : aromatic === 0 ? 0 : rng() < aromaticShare ? 1 : 0;
     const n = this.nodeIds.length;
-    let r = Math.floor(rng() * total);
+    let r = Math.floor(rng() * (group === 1 ? aromatic : other));
     for (let k = Math.max(1, minSteps); k <= Math.min(MAX_PATH_STEPS, maxSteps); k++) {
-      const list = this.pairs[k];
+      const list = this.pairs[group][k];
       if (r < list.length) {
         const code = list[r];
         return this.reconstruct(Math.floor(code / n), code % n);
@@ -134,16 +163,17 @@ export class Bank {
     const local: number[] = [target];
     while (local[local.length - 1] !== source) local.push(parent[local[local.length - 1]]);
     local.reverse();
-    const reagents: string[] = [];
+    const reagents: string[][] = [];
     for (let i = 0; i + 1 < local.length; i++) {
-      reagents.push(this.data.reactions[this.adj[local[i]].get(local[i + 1])!][2]);
+      const options = this.adj[local[i]].get(local[i + 1])!.map((r) => this.data.reactions[r][2]);
+      reagents.push([...new Set(options)]); // same reagent text from two reactions is shown once
     }
     return { path: local.map((l) => this.nodeIds[l]), reagents };
   }
 }
 
 const caches = new WeakMap<GraphData, Map<string, Bank>>();
-const MAX_CACHED_BANKS = 32;
+const MAX_CACHED_BANKS = 8;
 
 /** Build (or reuse) the graph for a selection of reaction class names. */
 export function getBank(data: GraphData, classNames: string[]): Bank {

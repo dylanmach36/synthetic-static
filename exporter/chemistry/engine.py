@@ -1,23 +1,18 @@
-"""Synthesis-problem engine.
+"""Reaction-graph engine (build time).
 
 Port of the graph-building logic that used to run on every Streamlit rerun
-(app_pages/Synthesis.py). Behaviour is intended to match the original
-edge-for-edge; see tests/test_engine.py. Differences are performance only:
-
-* RDKit reaction results are memoised per (molecule, reaction), so each is
-  computed once per process instead of once per widget interaction.
-* Graphs / problem lists are cached per reaction-class selection.
-* Self-loops (reaction did nothing) are not stored; they never affected paths.
+(app_pages/Synthesis.py). RDKit reaction results are memoised per (molecule,
+reaction), and graphs are cached per reaction-class selection. The website does
+the problem picking in the browser (site/src/lib/engine.ts); this module builds
+the graph it uses and the counts the browser engine is tested against.
+Self-loops (a reaction that did nothing) are not stored.
 """
 from __future__ import annotations
 
-import base64
-import json
-import random
 import threading
 from collections import OrderedDict, deque
 from dataclasses import dataclass
-from typing import Iterable, Sequence
+from typing import Iterable
 
 import networkx as nx
 from rdkit import Chem, RDLogger
@@ -27,18 +22,33 @@ from .reactions import REACTIONS
 
 RDLogger.DisableLog("rdApp.*")  # RDKit logs a warning for every non-matching pattern
 
-MAX_NODES = 5000
+MAX_NODES = 20000      # safety cap on molecules per graph (must match site/src/lib/engine.ts)
 MAX_DEPTH = 3          # how many reaction steps from a seed molecule are expanded
 MAX_PATH_STEPS = 7     # longest problem offered (slider maximum)
 _MAX_EXHAUSTIVE_ITERATIONS = 100  # safety valve against a runaway SMARTS
 
 REACTION_CLASSES: list[str] = sorted({r["type"] for r in REACTIONS.values()})
-_CLASS_INDEX = {name: i for i, name in enumerate(REACTION_CLASSES)}
 
 _FORBIDDEN = {
     name: [Chem.MolFromSmarts(s) for s in r["forbidden"]]
     for name, r in REACTIONS.items()
 }
+
+
+# Species that collapse immediately (to a carbonyl, with loss of HX/H2O), or that are outside the course,
+# are never offered as products.
+_UNSTABLE_PRODUCTS = [Chem.MolFromSmarts(x) for x in (
+    "[CX4]([OX2H])[F,Cl,Br,I]",                       # alpha-halo alcohol
+    "[CX4]([OX2H])[OX2H,SX2H,NX3H2,NX3H1]",           # gem-diol, hemithioacetal, hemiaminal
+    "[CX3]=[CX3][OX2H]",                              # enol (tautomerises to a carbonyl)
+    "[CX2]#[CX2][Cl,Br,I]",                           # haloalkyne
+    "[CX2](=[CX3])=[CX3]",                            # allene (outside the course)
+)]
+
+
+def _is_unstable(smiles: str) -> bool:
+    mol = Chem.MolFromSmiles(smiles)
+    return any(mol.HasSubstructMatch(p) for p in _UNSTABLE_PRODUCTS)
 
 
 def canonicalize(smiles: str) -> str:
@@ -74,9 +84,10 @@ def _compute_products(smiles: str, name: str) -> tuple[str, ...]:
 
     if reaction["exhaustive"] == "yes":
         try:
-            return (canonicalize(Chem.MolToSmiles(_exhaustive(mol, reaction))),)
+            product = canonicalize(Chem.MolToSmiles(_exhaustive(mol, reaction)))
         except Exception:
             return ()
+        return () if _is_unstable(product) else (product,)
 
     # Non-exhaustive: every distinct product becomes an edge. As in the
     # original, only the last pattern's matches are used (every such reaction
@@ -91,16 +102,35 @@ def _compute_products(smiles: str, name: str) -> tuple[str, ...]:
         for products in reaction["rxn"][-1].RunReactants((mol,)):
             prod = products[0]
             Chem.SanitizeMol(prod)
-            out.append(canonicalize(Chem.MolToSmiles(prod)))
+            smi = canonicalize(Chem.MolToSmiles(prod))
+            if not _is_unstable(smi):
+                out.append(smi)
     except Exception:
         pass  # keep products found before the failure, like the original
     return tuple(out)
 
 
+_AROMATIC = Chem.MolFromSmarts("a")
+_aromatic_cache: dict[str, bool] = {}
+
+
+def is_aromatic(smiles: str) -> bool:
+    """Does the molecule contain an aromatic ring? (Aromatic rings are never destroyed by any reaction
+    here, so a whole synthesis path is aromatic exactly when its starting molecule is.)"""
+    if smiles not in _aromatic_cache:
+        _aromatic_cache[smiles] = Chem.MolFromSmiles(smiles).HasSubstructMatch(_AROMATIC)
+    return _aromatic_cache[smiles]
+
+
 @dataclass(frozen=True)
 class ProblemBank:
     graph: nx.DiGraph
-    paths_by_steps: dict[int, list[tuple[str, ...]]]
+    # counts[aromatic][k] = number of (start, end) pairs whose shortest path has exactly k steps
+    counts: dict[bool, list[int]]
+
+    def by_steps(self) -> list[int]:
+        """Pairs per path length, k = 1..MAX_PATH_STEPS (aromatic and not combined)."""
+        return [self.counts[False][k] + self.counts[True][k] for k in range(1, MAX_PATH_STEPS + 1)]
 
 
 class SynthesisEngine:
@@ -110,7 +140,6 @@ class SynthesisEngine:
         self._banks: OrderedDict[frozenset[str], ProblemBank] = OrderedDict()
         self._max_banks = max_cached_banks
 
-    # -- graph ---------------------------------------------------------
     def _products_of(self, smiles: str, name: str) -> tuple[str, ...]:
         key = (smiles, name)
         if key not in self._products:
@@ -153,82 +182,20 @@ class SynthesisEngine:
                 self._banks.move_to_end(key)
                 return self._banks[key]
             graph = self._build_graph(key)
-            paths: dict[int, list[tuple[str, ...]]] = {
-                k: [] for k in range(1, MAX_PATH_STEPS + 1)
-            }
+            counts = {False: [0] * (MAX_PATH_STEPS + 1), True: [0] * (MAX_PATH_STEPS + 1)}
             for start in graph.nodes:
-                for path in nx.single_source_shortest_path(
-                    graph, start, cutoff=MAX_PATH_STEPS
-                ).values():
-                    if len(path) > 1:
-                        paths[len(path) - 1].append(tuple(path))
-            bank = ProblemBank(graph, paths)
+                group = is_aromatic(start)
+                for steps in nx.single_source_shortest_path_length(graph, start, cutoff=MAX_PATH_STEPS).values():
+                    if steps >= 1:
+                        counts[group][steps] += 1
+            bank = ProblemBank(graph, counts)
             self._banks[key] = bank
             while len(self._banks) > self._max_banks:
                 self._banks.popitem(last=False)
             return bank
 
-    # -- problems ------------------------------------------------------
-    def sample(
-        self,
-        classes: Sequence[str],
-        min_steps: int,
-        max_steps: int,
-        rng: random.Random | None = None,
-    ) -> tuple[int, tuple[str, ...] | None]:
-        """Return (number of possible problems, one chosen uniformly at random)."""
-        rng = rng or random
-        bank = self.bank(classes)
-        steps = range(min_steps, max_steps + 1)
-        sizes = [len(bank.paths_by_steps[k]) for k in steps]
-        total = sum(sizes)
-        if total == 0:
-            return 0, None
-        r = rng.randrange(total)
-        for k, n in zip(steps, sizes):
-            if r < n:
-                return total, bank.paths_by_steps[k][r]
-            r -= n
-        raise AssertionError("unreachable")
-
-    def reagents_for(
-        self, classes: Sequence[str], path: Sequence[str]
-    ) -> list[str] | None:
-        """Reagent for each step of `path`, or None if it isn't a real path."""
-        graph = self.bank(classes).graph
-        if len(path) < 2 or len(path) > MAX_PATH_STEPS + 1:
-            return None
-        reagents = []
-        for a, b in zip(path, path[1:]):
-            if not graph.has_edge(a, b):
-                return None
-            reagents.append(graph.edges[a, b]["reagent"])
-        return reagents
-
     def warm_up(self) -> None:
         self.bank(REACTION_CLASSES)
-
-
-# -- opaque problem ids (stateless: path + class selection) --------------
-def encode_problem_id(path: Sequence[str], classes: Sequence[str]) -> str:
-    mask = sum(1 << _CLASS_INDEX[c] for c in set(classes))
-    raw = json.dumps({"p": list(path), "m": mask}, separators=(",", ":"))
-    return base64.urlsafe_b64encode(raw.encode()).decode().rstrip("=")
-
-
-def decode_problem_id(token: str) -> tuple[list[str], list[str]]:
-    try:
-        raw = base64.urlsafe_b64decode(token + "=" * (-len(token) % 4))
-        data = json.loads(raw)
-        path, mask = data["p"], int(data["m"])
-        if not (isinstance(path, list) and all(isinstance(s, str) for s in path)):
-            raise ValueError
-        classes = [c for c, i in _CLASS_INDEX.items() if mask >> i & 1]
-        if not classes:
-            raise ValueError
-        return path, classes
-    except Exception as exc:
-        raise ValueError("invalid problem id") from exc
 
 
 engine = SynthesisEngine()

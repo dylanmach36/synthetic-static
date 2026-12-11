@@ -90,7 +90,15 @@ SEED_MOLECULES = [
 
     # Other Aromatics
     "c1ccccc1",         # benzene
-    "c1ccc(cc1)N",      # aniline
+    "c1ccc(cc1)N",      # aniline,
+    # --- added for alkene/alkyne chemistry (regiochemistry, rearrangements, internal alkynes)
+    'C=C(C)C',          # 2-methylpropene
+    'CC=C(C)C',         # 2-methyl-2-butene
+    'C=CC(C)C',         # 3-methyl-1-butene (hydride shift)
+    'C=CC(C)(C)C',      # 3,3-dimethyl-1-butene (methyl shift)
+    'CC1=CCCCC1',       # 1-methylcyclohexene
+    'CC#CC',            # 2-butyne
+    'CC#CCC',           # 2-pentyne
 ]
 
 GRIGNARD_GROUPS = {

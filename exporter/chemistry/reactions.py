@@ -1,13 +1,15 @@
 """Reaction library.
 
 Copied from the original Streamlit page (app_pages/Synthesis.py), including the
-commented-out work-in-progress reactions, with two changes: the benzene-only EAS entries
-were replaced by chemistry/eas.py, and nitro reduction now keeps ring substituents.
+commented-out work-in-progress reactions, with these changes: the benzene-only EAS entries
+were replaced by chemistry/eas.py, nitro reduction now keeps ring substituents, and the alkene/alkyne
+entries (which had no regiochemistry) were replaced by chemistry/alkenes.py.
 To add a reaction, add an entry to REACTIONS below.
 """
 from rdkit.Chem import AllChem
 
 from .data import GRIGNARD_GROUPS, SULFIDE_GROUPS
+from .alkenes import build_alkene_alkyne_reactions
 from .eas import build_eas_reactions
 
 def make_grignard_reactions(group_smiles):
@@ -209,28 +211,6 @@ REACTIONS = {
     # ALKENE ADDITIONS
     # ==================================================
 
-    "HBr Addition": {
-        "type": "Alkene Addition",
-        "reagent": "HBr",
-        "exhaustive": "yes",
-        "forbidden": [],
-        "selectivity": "none",
-        "rxn": [AllChem.ReactionFromSmarts(
-            "[C:1]=[C:2]>>[C:1][C:2]Br"
-        )]
-    },
-
-    "Hydration": {
-        "type": "Alkene Addition",
-        "reagent": "H3O+",
-        "exhaustive": "yes",
-        "forbidden": [],
-        "selectivity": "none",
-        "rxn": [AllChem.ReactionFromSmarts(
-            "[C:1]=[C:2]>>[C:1][C:2](O)"
-        )]
-    },
-
     "Hydrogenation": {
         "type": "Reduction",
         "reagent": "H2/Pd",
@@ -243,7 +223,7 @@ REACTIONS = {
     },
 
     "Br2 Addition": {
-        "type": "Alkene Addition",
+        "type": "Alkenes",
         "reagent": "Br2",
         "exhaustive": "yes",
         "forbidden": [],
@@ -254,7 +234,7 @@ REACTIONS = {
     },
 
     "Cl2 Addition": {
-        "type": "Alkene Addition",
+        "type": "Alkenes",
         "reagent": "Cl2",
         "exhaustive": "yes",
         "forbidden": [],
@@ -265,7 +245,7 @@ REACTIONS = {
     },
 
     "I2 Addition": {
-        "type": "Alkene Addition",
+        "type": "Alkenes",
         "reagent": "I2",
         "exhaustive": "yes",
         "forbidden": [],
@@ -276,7 +256,7 @@ REACTIONS = {
     },
 
     "Syn Dihydroxylation": {
-        "type": "Alkene Addition",
+        "type": "Alkenes",
         "reagent": "OsO4/NMO",
         "exhaustive": "yes",
         "forbidden": [],
@@ -424,28 +404,6 @@ REACTIONS = {
     # ==================================================
     # ALKYNE REACTIONS
     # ==================================================
-
-    "Alkyne Hydrogenation": {
-        "type": "Reduction",
-        "reagent": "H2/Pd",
-        "exhaustive": "yes",
-        "forbidden": [],
-        "selectivity": "none",
-        "rxn": [AllChem.ReactionFromSmarts(
-            "[C:1]#[C:2]>>[C:1][C:2]"
-        )]
-    },
-
-    "Lindlar": {
-        "type": "Reduction",
-        "reagent": "H2/Lindlar",
-        "exhaustive": "yes",
-        "forbidden": [],
-        "selectivity": "none",
-        "rxn": [AllChem.ReactionFromSmarts(
-            "[C:1]#[C:2]>>[C:1]=[C:2]"
-        )]
-    },
 
     # ==================================================
     # GRIGNARDS
@@ -603,3 +561,16 @@ for name, fragment in SULFIDE_GROUPS.items():
 
 # Electrophilic aromatic substitution (directing groups, Friedel-Crafts rearrangements, ...)
 REACTIONS.update(build_eas_reactions())
+
+# Alkene and alkyne reactions with regiochemistry, rearrangements and cis/trans (chemistry/alkenes.py)
+REACTIONS.update(build_alkene_alkyne_reactions())
+
+# Guards added for the alkene/alkyne work (these reactions' products now feed each other):
+#  * a halohydrin treated with base closes to an epoxide, so neither E2 nor hydroxide SN2 is offered on one;
+#  * vinyl halides do not undergo E2 with these bases.
+_HALOHYDRIN = "[CX4]([OX2H])[CX4][Cl,Br,I]"
+_VINYL_HALIDE = "[CX3,CX2][Cl,Br,I]"
+for _name, _reaction in REACTIONS.items():
+    if _reaction["type"] == "Elimination":
+        _reaction["forbidden"] = list(_reaction["forbidden"]) + [_HALOHYDRIN, _VINYL_HALIDE]
+REACTIONS["SN2 with NaOH"]["forbidden"] = list(REACTIONS["SN2 with NaOH"]["forbidden"]) + [_HALOHYDRIN]

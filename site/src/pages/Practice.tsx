@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { loadGraph } from "../lib/data";
 import { getBank, GraphData, MAX_PATH_STEPS } from "../lib/engine";
 import MoleculeImage from "../components/MoleculeImage";
-import Reagent, { Arrow } from "../components/Reagent";
+import Reagent, { Arrow, Reagents } from "../components/Reagent";
 
 export default function Practice() {
   const [data, setData] = useState<GraphData | null>(null);
@@ -21,9 +21,13 @@ export default function Practice() {
 
   // A new problem is drawn whenever the settings change or "New Problem" is clicked.
   const draw = useMemo(() => {
-    if (!data || !classes.length) return { total: 0, problem: null };
+    if (!data || !classes.length) return { total: 0, mixed: false, problem: null };
     const bank = getBank(data, classes);
-    return { total: bank.total(minSteps, maxSteps), problem: bank.sample(minSteps, maxSteps) };
+    return {
+      total: bank.total(minSteps, maxSteps),
+      mixed: bank.total(minSteps, maxSteps, 0) > 0 && bank.total(minSteps, maxSteps, 1) > 0,
+      problem: bank.sample(minSteps, maxSteps),
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, classes, minSteps, maxSteps, nonce]);
 
@@ -68,6 +72,9 @@ export default function Practice() {
           </div>
 
           <p>Number of problems possible: {draw.total}</p>
+          {draw.mixed && (
+            <p className="hint">New problems are drawn about half from aromatic compounds and half from the rest.</p>
+          )}
           <button type="button" onClick={() => setNonce((n) => n + 1)} disabled={!classes.length}>New Problem</button>
           {!classes.length && <p>Select at least one reaction class.</p>}
           {classes.length > 0 && !problem &&
@@ -86,7 +93,7 @@ export default function Practice() {
                       <div className="path-item" key={i}>
                         {mol(id, 200)}
                         {i < problem.reagents.length && (
-                          <div className="step"><Reagent text={problem.reagents[i]} /><Arrow /></div>
+                          <div className="step"><Reagents options={problem.reagents[i]} /><Arrow /></div>
                         )}
                       </div>
                     ))}

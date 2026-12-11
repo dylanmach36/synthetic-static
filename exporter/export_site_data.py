@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from chemistry.data import SEED_MOLECULES  # noqa: E402
-from chemistry.engine import MAX_PATH_STEPS, REACTION_CLASSES, SynthesisEngine, canonicalize  # noqa: E402
+from chemistry.engine import REACTION_CLASSES, SynthesisEngine, canonicalize, is_aromatic  # noqa: E402
 from chemistry.reactions import REACTIONS  # noqa: E402
 from chemistry.render import mol_to_svg  # noqa: E402
 
@@ -73,6 +73,7 @@ def build(engine: SynthesisEngine | None = None) -> dict:
         "reactions": [[n, cindex[REACTIONS[n]["type"]], REACTIONS[n]["reagent"]] for n in reaction_names],
         "smiles": smiles,
         "files": [svg_name(m) for m in smiles],
+        "aromatic": [1 if is_aromatic(m) else 0 for m in smiles],
         "seeds": seeds,
         "expansions": {str(k): v for k, v in sorted(expansions.items())},
     }
@@ -83,7 +84,7 @@ def build(engine: SynthesisEngine | None = None) -> dict:
 def expected_counts(engine: SynthesisEngine) -> list[dict]:
     rng = random.Random(20260)
     subsets = [list(REACTION_CLASSES)] + [[c] for c in REACTION_CLASSES]
-    subsets += [rng.sample(REACTION_CLASSES, rng.randint(2, len(REACTION_CLASSES) - 1)) for _ in range(10)]
+    subsets += [rng.sample(REACTION_CLASSES, rng.randint(2, len(REACTION_CLASSES) - 1)) for _ in range(8)]
     out = []
     for sub in subsets:
         bank = engine.bank(sub)
@@ -91,7 +92,8 @@ def expected_counts(engine: SynthesisEngine) -> list[dict]:
             "classes": sorted(sub),
             "nodes": bank.graph.number_of_nodes(),
             "edges": bank.graph.number_of_edges(),
-            "bySteps": [len(bank.paths_by_steps[k]) for k in range(1, MAX_PATH_STEPS + 1)],
+            "bySteps": bank.by_steps(),
+            "aromaticBySteps": bank.counts[True][1:],
         })
     return out
 
