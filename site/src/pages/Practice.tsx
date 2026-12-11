@@ -72,9 +72,6 @@ export default function Practice() {
           </div>
 
           <p>Number of problems possible: {draw.total}</p>
-          {draw.mixed && (
-            <p className="hint">New problems are drawn about half from aromatic compounds and half from the rest.</p>
-          )}
           <button type="button" onClick={() => setNonce((n) => n + 1)} disabled={!classes.length}>New Problem</button>
           {!classes.length && <p>Select at least one reaction class.</p>}
           {classes.length > 0 && !problem &&

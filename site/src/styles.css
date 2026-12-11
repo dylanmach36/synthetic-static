@@ -2,7 +2,7 @@
 
 :root { --accent: #b94550; --border: #d8dadf; --muted: #f5f6f4; color-scheme: light; }
 * { box-sizing: border-box; }
-body { margin: 0; font-family: "Nunito Sans Variable", system-ui, sans-serif; color: #262730; background: #fff; line-height: 1.5; }
+body { margin: 0; font-family: computermodern; color: #262730; background: #fff; line-height: 1.5; }
 h1, h2, h3 { font-family: computermodern, Georgia, serif; font-weight: 400; }
 a { color: var(--accent); }
 
