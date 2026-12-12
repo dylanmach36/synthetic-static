@@ -33,6 +33,21 @@ export function Arrow() {
   );
 }
 
+/** A reagent on one line (steps separated by a dot), for lists where a block would be too tall. */
+export function ReagentInline({ text }: { text: string }) {
+  const lines = text.replace(/\\Delta/g, "Δ").split(/\\\s+/).map((l) => l.trim());
+  return (
+    <span className="reagent-inline">
+      {lines.map((l, i) => (
+        <Fragment key={i}>
+          {i > 0 && " · "}
+          {formatLine(l)}
+        </Fragment>
+      ))}
+    </span>
+  );
+}
+
 /** One or more valid reagents for a step, separated by "or". */
 export function Reagents({ options }: { options: string[] }) {
   return (

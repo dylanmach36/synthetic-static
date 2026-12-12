@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 from chemistry.data import SEED_MOLECULES  # noqa: E402
-from chemistry.engine import REACTION_CLASSES, SynthesisEngine, canonicalize, is_aromatic  # noqa: E402
+from chemistry.engine import REACTION_CLASSES, SynthesisEngine, canonicalize, is_aromatic, reactions_in  # noqa: E402
 from chemistry.reactions import REACTIONS  # noqa: E402
 from chemistry.render import mol_to_svg  # noqa: E402
 
@@ -82,14 +82,30 @@ def build(engine: SynthesisEngine | None = None) -> dict:
 
 
 def expected_counts(engine: SynthesisEngine) -> list[dict]:
+    """Selections (sets of reaction names) with the numbers the browser engine must reproduce."""
     rng = random.Random(20260)
-    subsets = [list(REACTION_CLASSES)] + [[c] for c in REACTION_CLASSES]
-    subsets += [rng.sample(REACTION_CLASSES, rng.randint(2, len(REACTION_CLASSES) - 1)) for _ in range(8)]
+    names = list(REACTIONS)
+    selections: list[tuple[str, frozenset[str]]] = [("all reactions", frozenset(names))]
+    selections += [(f"class {c}", reactions_in([c])) for c in REACTION_CLASSES]
+    for _ in range(5):
+        chosen = rng.sample(REACTION_CLASSES, rng.randint(2, len(REACTION_CLASSES) - 1))
+        selections.append(("classes " + ", ".join(sorted(chosen)), reactions_in(chosen)))
+    # individual reactions: everything except one or two, and random picks of various sizes
+    for drop in ("Hydration", "Oxymercuration-Demercuration", "Nitration", "PCC"):
+        selections.append((f"all except {drop}", frozenset(names) - {drop}))
+    selections.append(("all except H3O+ and oxymercuration",
+                       frozenset(names) - {"Hydration", "Oxymercuration-Demercuration"}))
+    for size in (10, 25, 45, 70):
+        selections.append((f"{size} random reactions", frozenset(rng.sample(names, size))))
+    selections.append(("hydration, oxymercuration, hydroboration only",
+                       frozenset({"Hydration", "Oxymercuration-Demercuration", "Hydroboration-Oxidation"})))
+
     out = []
-    for sub in subsets:
-        bank = engine.bank(sub)
+    for label, chosen in selections:
+        bank = engine.bank(chosen)
         out.append({
-            "classes": sorted(sub),
+            "label": label,
+            "reactions": sorted(chosen),
             "nodes": bank.graph.number_of_nodes(),
             "edges": bank.graph.number_of_edges(),
             "bySteps": bank.by_steps(),

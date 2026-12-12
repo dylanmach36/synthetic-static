@@ -46,6 +46,7 @@ export class Bank {
   // pairs[group][k]: (start, end) pair codes with a k-step shortest path; group 1 = aromatic start
   private pairs: number[][][] = [0, 1].map(() => Array.from({ length: MAX_PATH_STEPS + 1 }, () => []));
 
+  /** `allowed[r]` says whether reaction number r (an index into data.reactions) may be used. */
   constructor(private data: GraphData, allowed: boolean[]) {
     const local = new Map<number, number>();
     const addNode = (id: number): number => {
@@ -70,7 +71,7 @@ export class Bank {
       if (depth >= MAX_DEPTH) continue;
       const lu = local.get(u)!;
       for (const [r, products] of data.expansions[u] ?? []) {
-        if (!allowed[data.reactions[r][1]]) continue;
+        if (!allowed[r]) continue;
         for (const p of products) {
           const lp = addNode(p);
           const known = this.adj[lu].get(lp);
@@ -172,18 +173,29 @@ export class Bank {
   }
 }
 
+/** Indices of every reaction that belongs to one of the named classes. */
+export function reactionsForClasses(data: GraphData, classNames: Iterable<string>): number[] {
+  const wanted = new Set(classNames);
+  const out: number[] = [];
+  data.reactions.forEach(([, classIndex], r) => {
+    if (wanted.has(data.classes[classIndex])) out.push(r);
+  });
+  return out;
+}
+
 const caches = new WeakMap<GraphData, Map<string, Bank>>();
 const MAX_CACHED_BANKS = 8;
 
-/** Build (or reuse) the graph for a selection of reaction class names. */
-export function getBank(data: GraphData, classNames: string[]): Bank {
+/** Build (or reuse) the graph that uses exactly the given reactions (indices into data.reactions). */
+export function getBank(data: GraphData, reactions: Iterable<number>): Bank {
   let cache = caches.get(data);
   if (!cache) { cache = new Map(); caches.set(data, cache); }
-  const key = [...new Set(classNames)].sort().join("|");
+  const allowed = new Array<boolean>(data.reactions.length).fill(false);
+  for (const r of reactions) allowed[r] = true;
+  const key = allowed.map((on) => (on ? "1" : "0")).join("");
   const hit = cache.get(key);
   if (hit) { cache.delete(key); cache.set(key, hit); return hit; }
-  const chosen = new Set(classNames);
-  const bank = new Bank(data, data.classes.map((c) => chosen.has(c)));
+  const bank = new Bank(data, allowed);
   cache.set(key, bank);
   if (cache.size > MAX_CACHED_BANKS) cache.delete(cache.keys().next().value as string);
   return bank;

@@ -110,6 +110,12 @@ def _compute_products(smiles: str, name: str) -> tuple[str, ...]:
     return tuple(out)
 
 
+def reactions_in(classes: Iterable[str]) -> frozenset[str]:
+    """Names of all reactions belonging to the given classes."""
+    wanted = set(classes)
+    return frozenset(name for name, r in REACTIONS.items() if r["type"] in wanted)
+
+
 _AROMATIC = Chem.MolFromSmarts("a")
 _aromatic_cache: dict[str, bool] = {}
 
@@ -147,6 +153,7 @@ class SynthesisEngine:
         return self._products[key]
 
     def _build_graph(self, allowed: frozenset[str]) -> nx.DiGraph:
+        """Graph using only the reactions named in `allowed`."""
         graph = nx.DiGraph()
         seen: set[str] = set()
         queue: deque[tuple[str, int]] = deque()
@@ -162,7 +169,7 @@ class SynthesisEngine:
             if depth >= MAX_DEPTH:
                 continue
             for name, reaction in REACTIONS.items():
-                if reaction["type"] not in allowed:
+                if name not in allowed:
                     continue
                 for product in self._products_of(reactant, name):
                     if product == reactant:
@@ -175,8 +182,9 @@ class SynthesisEngine:
                         queue.append((product, depth + 1))
         return graph
 
-    def bank(self, classes: Iterable[str]) -> ProblemBank:
-        key = frozenset(classes)
+    def bank(self, reactions: Iterable[str]) -> ProblemBank:
+        """Counts for a selection of reactions (by name). See reactions_in() for class selections."""
+        key = frozenset(reactions)
         with self._lock:
             if key in self._banks:
                 self._banks.move_to_end(key)
@@ -195,7 +203,7 @@ class SynthesisEngine:
             return bank
 
     def warm_up(self) -> None:
-        self.bank(REACTION_CLASSES)
+        self.bank(REACTIONS)
 
 
 engine = SynthesisEngine()
