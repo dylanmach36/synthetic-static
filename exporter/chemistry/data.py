@@ -99,6 +99,10 @@ SEED_MOLECULES = [
     'CC1=CCCCC1',       # 1-methylcyclohexene
     'CC#CC',            # 2-butyne
     'CC#CCC',           # 2-pentyne
+    # --- added for alpha-carbon chemistry
+    'CCOC(=O)CC(=O)OCC',  # diethyl malonate
+    'CC(=O)CC(=O)OCC',    # ethyl acetoacetate
+    'C=CC(C)=O',          # methyl vinyl ketone
 ]
 
 GRIGNARD_GROUPS = {

@@ -10,6 +10,7 @@ from rdkit.Chem import AllChem
 
 from .data import GRIGNARD_GROUPS, SULFIDE_GROUPS
 from .alkenes import build_alkene_alkyne_reactions
+from .alpha import build_alpha_reactions
 from .eas import build_eas_reactions
 
 def make_grignard_reactions(group_smiles):
@@ -565,12 +566,15 @@ REACTIONS.update(build_eas_reactions())
 # Alkene and alkyne reactions with regiochemistry, rearrangements and cis/trans (chemistry/alkenes.py)
 REACTIONS.update(build_alkene_alkyne_reactions())
 
+# Alpha-carbon chemistry: enolates, aldol, Claisen, Michael (chemistry/alpha.py)
+REACTIONS.update(build_alpha_reactions())
+
 # Guards added for the alkene/alkyne work (these reactions' products now feed each other):
 #  * a halohydrin treated with base closes to an epoxide, so neither E2 nor hydroxide SN2 is offered on one;
 #  * vinyl halides do not undergo E2 with these bases.
 _HALOHYDRIN = "[CX4]([OX2H])[CX4][Cl,Br,I]"
 _VINYL_HALIDE = "[CX3,CX2][Cl,Br,I]"
+_ALPHA_HALO_CARBONYL = "[CX4]([Cl,Br,I])[CX3]=O"   # an alpha-halo carbonyl has its own elimination (pyridine, heat)
 for _name, _reaction in REACTIONS.items():
     if _reaction["type"] == "Elimination":
-        _reaction["forbidden"] = list(_reaction["forbidden"]) + [_HALOHYDRIN, _VINYL_HALIDE]
-REACTIONS["SN2 with NaOH"]["forbidden"] = list(REACTIONS["SN2 with NaOH"]["forbidden"]) + [_HALOHYDRIN]
+        _reaction["forbidden"] = list(_reaction["forbidden"]) + [_HALOHYDRIN, _VINYL_HALIDE, _ALPHA_HALO_CARBONYL]

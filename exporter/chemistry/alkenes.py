@@ -62,16 +62,22 @@ def _has_heteroatom_substituent(atom, partner) -> bool:
     return any(n.GetIdx() != partner.GetIdx() and n.GetAtomicNum() not in (1, 6) for n in atom.GetNeighbors())
 
 
+def _next_to_carbonyl(atom, partner) -> bool:
+    return any(n.GetIdx() != partner.GetIdx() and n.GetAtomicNum() == 6 and _is_carbonyl_carbon(n)
+               for n in atom.GetNeighbors())
+
+
 def _multiple_bonds(mol, order):
-    """C=C or C#C bonds of ordinary alkenes/alkynes. Enols, enol ethers, vinyl halides and the like
-    are skipped: their regiochemistry is governed by the heteroatom, which these rules do not model."""
+    """C=C or C#C bonds of ordinary alkenes/alkynes. Skipped: enols, enol ethers and vinyl halides (the
+    heteroatom governs the regiochemistry) and alkenes conjugated to a C=O (they react by conjugate/Michael
+    addition, not by the rules here). These cases are not modelled."""
     for bond in mol.GetBonds():
         if bond.GetBondType() == order and not bond.GetIsAromatic():
             a, b = bond.GetBeginAtom(), bond.GetEndAtom()
             if a.GetAtomicNum() == 6 and b.GetAtomicNum() == 6 \
-                    and not _has_heteroatom_substituent(a, b) and not _has_heteroatom_substituent(b, a):
+                    and not _has_heteroatom_substituent(a, b) and not _has_heteroatom_substituent(b, a) \
+                    and not _next_to_carbonyl(a, b) and not _next_to_carbonyl(b, a):
                 yield a, b
-
 
 def _orientations(a, b, markovnikov: bool):
     """(site, other) pairs: `site` is the carbon that receives the nucleophile."""
