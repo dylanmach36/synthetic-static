@@ -12,7 +12,7 @@ const links = [
 export default function App() {
   return (
     <div className="layout">
-      <header><h1>Synthetic</h1></header>
+      <header><h1>Synthetic</h1><p className="hint">by dylan mach</p></header>
       <nav aria-label="Main">
         {links.map((l) => <NavLink key={l.to} to={l.to} end={l.end}>{l.label}</NavLink>)}
       </nav>
