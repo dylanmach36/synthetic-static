@@ -103,6 +103,9 @@ SEED_MOLECULES = [
     'CCOC(=O)CC(=O)OCC',  # diethyl malonate
     'CC(=O)CC(=O)OCC',    # ethyl acetoacetate
     'C=CC(C)=O',          # methyl vinyl ketone
+
+    # --- added for carbonyl chemistry
+    'CC(=O)OC(C)=O'      # acetic anhydride
 ]
 
 GRIGNARD_GROUPS = {

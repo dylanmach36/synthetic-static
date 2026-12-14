@@ -11,6 +11,7 @@ from rdkit.Chem import AllChem
 from .data import GRIGNARD_GROUPS, SULFIDE_GROUPS
 from .alkenes import build_alkene_alkyne_reactions
 from .alpha import build_alpha_reactions
+from .carbonyl import build_carbonyl_reactions
 from .eas import build_eas_reactions
 
 def make_grignard_reactions(group_smiles):
@@ -568,6 +569,9 @@ REACTIONS.update(build_alkene_alkyne_reactions())
 
 # Alpha-carbon chemistry: enolates, aldol, Claisen, Michael (chemistry/alpha.py)
 REACTIONS.update(build_alpha_reactions())
+
+# Carbonyl chemistry: acyl substitution, Gilman reagents, nitriles, reductive amination, Wittig (chemistry/carbonyl.py)
+REACTIONS.update(build_carbonyl_reactions())
 
 # Guards added for the alkene/alkyne work (these reactions' products now feed each other):
 #  * a halohydrin treated with base closes to an epoxide, so neither E2 nor hydroxide SN2 is offered on one;

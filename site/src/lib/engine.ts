@@ -3,8 +3,8 @@
  *
  * The expensive chemistry (running RDKit reactions) is done once at build time and
  * stored in graph.json. This file only replays the cheap part: given a selection of
- * reaction classes, rebuild the reaction graph breadth-first, find the shortest path
- * between every pair of molecules, and pick a problem uniformly at random.
+ * reactions, rebuild the reaction graph breadth-first, find the shortest path
+ * between every pair of molecules, and pick a problem at random.
  * Tests compare its counts with the Python engine.
  */
 export const MAX_NODES = 20000;  // must match exporter/chemistry/engine.py
@@ -85,15 +85,14 @@ export class Bank {
         }
       }
     }
-    this.computePaths();
   }
 
   /** Breadth-first search from `source`; returns each node's parent (-1 = unreached) and calls `visit` per new node. */
-  private bfs(source: number, visit?: (node: number, level: number) => void): Int32Array {
+  private bfs(source: number, visit?: (node: number, level: number) => void, cutoff = MAX_PATH_STEPS): Int32Array {
     const parent = new Int32Array(this.nodeIds.length).fill(-1);
     parent[source] = source;
     let next = [source];
-    for (let level = 1; level <= MAX_PATH_STEPS && next.length; level++) {
+    for (let level = 1; level <= cutoff && next.length; level++) {
       const current = next;
       next = [];
       for (const v of current) {
@@ -109,27 +108,76 @@ export class Bank {
     return parent;
   }
 
-  /** Lists every (start, end) pair by path length. Only pair codes are kept, not the paths. */
-  private computePaths(): void {
-    const n = this.nodeIds.length;
-    for (let s = 0; s < n; s++) {
-      const group = this.data.aromatic[this.nodeIds[s]] ? 1 : 0;
-      this.bfs(s, (w, level) => this.pairs[group][level].push(s * n + w));
+  private computed = 0;
+  private csrCache: { start: Int32Array; targets: Int32Array } | null = null;
+
+  /** The graph as flat integer arrays (same neighbour order as `adj`): much faster to search than Maps. */
+  private csr() {
+    if (!this.csrCache) {
+      const n = this.nodeIds.length;
+      const start = new Int32Array(n + 1);
+      for (let v = 0; v < n; v++) start[v + 1] = start[v] + this.adj[v].size;
+      const targets = new Int32Array(start[n]);
+      for (let v = 0, k = 0; v < n; v++) for (const w of this.adj[v].keys()) targets[k++] = w;
+      this.csrCache = { start, targets };
     }
+    return this.csrCache;
+  }
+
+  /**
+   * Lists every (start, end) pair by path length, up to `upTo` steps. Only pair codes are kept, not the
+   * paths. This is done lazily: the default view needs 4 steps, so the long paths are only worked out if
+   * the step slider is moved up (the work grows steeply with path length).
+   */
+  private ensure(upTo: number): void {
+    upTo = Math.min(MAX_PATH_STEPS, Math.max(1, upTo));
+    if (upTo <= this.computed) return;
+    for (const group of this.pairs) group.forEach((list) => (list.length = 0));
+    const n = this.nodeIds.length;
+    const { start, targets } = this.csr();
+    const stamp = new Int32Array(n); // stamp[v] === s + 1 means "already reached from source s" (no clearing needed)
+    const queue = new Int32Array(n);
+    for (let s = 0; s < n; s++) {
+      if (start[s] === start[s + 1]) continue; // nothing leaves this molecule
+      const group = this.data.aromatic[this.nodeIds[s]] ? 1 : 0;
+      stamp[s] = s + 1;
+      queue[0] = s;
+      let tail = 1, frontierStart = 0, frontierEnd = 1;
+      for (let level = 1; level <= upTo && frontierStart < frontierEnd; level++) {
+        const list = this.pairs[group][level];
+        for (let i = frontierStart; i < frontierEnd; i++) {
+          const v = queue[i];
+          for (let e = start[v]; e < start[v + 1]; e++) {
+            const w = targets[e];
+            if (stamp[w] !== s + 1) {
+              stamp[w] = s + 1;
+              queue[tail++] = w;
+              list.push(s * n + w);
+            }
+          }
+        }
+        frontierStart = frontierEnd;
+        frontierEnd = tail;
+      }
+    }
+    this.computed = upTo;
   }
 
   /** Number of (start, end) pairs whose shortest path has exactly k steps, for k = 0..7. */
   countBySteps(): number[] {
+    this.ensure(MAX_PATH_STEPS);
     return this.pairs[0].map((p, k) => p.length + this.pairs[1][k].length);
   }
 
   /** The same, for aromatic starting molecules only. */
   countAromaticBySteps(): number[] {
+    this.ensure(MAX_PATH_STEPS);
     return this.pairs[1].map((p) => p.length);
   }
 
   /** Number of problems with min <= steps <= max; `group` 0/1 restricts to non-aromatic/aromatic. */
   total(minSteps: number, maxSteps: number, group?: 0 | 1): number {
+    this.ensure(maxSteps);
     let t = 0;
     for (let k = Math.max(1, minSteps); k <= Math.min(MAX_PATH_STEPS, maxSteps); k++) {
       if (group !== 1) t += this.pairs[0][k].length;
@@ -142,6 +190,7 @@ export class Bank {
   sample(
     minSteps: number, maxSteps: number, rng: () => number = Math.random, aromaticShare: number = AROMATIC_SHARE,
   ): Problem | null {
+    this.ensure(maxSteps);
     const aromatic = this.total(minSteps, maxSteps, 1);
     const other = this.total(minSteps, maxSteps, 0);
     if (aromatic + other === 0) return null;
