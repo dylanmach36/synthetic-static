@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { loadGraph } from "../lib/data";
 import { getBank, GraphData, MAX_PATH_STEPS } from "../lib/engine";
 import MoleculeImage from "../components/MoleculeImage";
-import { Arrow, ReagentInline, Reagents } from "../components/Reagent";
+import { Arrow, ReactionNames, ReagentInline, Reagents } from "../components/Reagent";
 
 /** A checkbox that can show the "some, but not all" state. */
 function GroupCheckbox({ checked, mixed, onChange, label }: {
@@ -168,7 +168,11 @@ export default function Practice() {
                       <div className="path-item" key={i}>
                         {mol(id, 200)}
                         {i < problem.reagents.length && (
-                          <div className="step"><Reagents options={problem.reagents[i]} /><Arrow /></div>
+                          <div className="step">
+                            <Reagents options={problem.reagents[i]} />
+                            <Arrow />
+                            <ReactionNames names={problem.reactionNames[i]} />
+                          </div>
                         )}
                       </div>
                     ))}

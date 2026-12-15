@@ -273,8 +273,8 @@ def build_alpha_reactions() -> dict:
         _smarts("[#6]-[OX2]-[C](=O)-[C;X4:3]-[C:5](=O)-[OX2]-[#6]>>[C:3]-[C:5](=O)O"))
 
     # ----- aldol ---------------------------------------------------------------------------
-    r["Aldol Addition"] = _entry(TYPE, "NaOH, H2O", SelfAldol(condense=False), _SIMPLE[:1])
-    r["Aldol Condensation"] = _entry(TYPE, r"NaOH, H2O, \Delta", SelfAldol(condense=True), _SIMPLE[:1])
+    r["Aldol Addition"] = _entry(TYPE, r"NaOH, H2O \  (2 equiv. of the aldehyde)", SelfAldol(condense=False), _SIMPLE[:1])
+    r["Aldol Condensation"] = _entry(TYPE, r"NaOH, H2O, \Delta \  (2 equiv. of the aldehyde)", SelfAldol(condense=True), _SIMPLE[:1])
     r["Crossed Aldol Condensation, Benzaldehyde"] = _entry(
         TYPE, r"C6H5CHO, NaOH, \Delta",
         AlphaSubstitution("*Cc1ccccc1", kinds=("aldehyde", "ketone"), regio="less", min_h=2, order=DOUBLE),
@@ -283,7 +283,7 @@ def build_alpha_reactions() -> dict:
         TYPE, r"NaOH, H2O, \Delta", IntramolecularAldolCondensation())
 
     # ----- Claisen and Michael -----------------------------------------------------------------
-    r["Claisen Condensation"] = _entry(TYPE, r"1. NaOEt, EtOH \  2. H3O+", ClaisenCondensation())
+    r["Claisen Condensation"] = _entry(TYPE, r"1. NaOEt, EtOH (2 equiv. of the ester) \  2. H3O+", ClaisenCondensation())
     r["Michael Addition, Diethyl Malonate"] = _entry(
         TYPE, "CH2(CO2Et)2, NaOEt",
         _smarts("[CX3;!$(C-[OX2]):1]=[CX3:2]-[CX3:3]=[OX1]>>"

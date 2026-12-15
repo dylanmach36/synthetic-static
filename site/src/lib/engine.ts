@@ -37,6 +37,8 @@ export interface Problem {
   path: number[];
   /** For each step (one fewer than path): every valid reagent, e.g. ["PCC", "CrO3/H2SO4"] */
   reagents: string[][];
+  /** Names of the reactions behind each reagent: reactionNames[step][i] belongs to reagents[step][i] */
+  reactionNames: string[][][];
 }
 
 export class Bank {
@@ -214,11 +216,18 @@ export class Bank {
     while (local[local.length - 1] !== source) local.push(parent[local[local.length - 1]]);
     local.reverse();
     const reagents: string[][] = [];
+    const reactionNames: string[][][] = [];
     for (let i = 0; i + 1 < local.length; i++) {
-      const options = this.adj[local[i]].get(local[i + 1])!.map((r) => this.data.reactions[r][2]);
-      reagents.push([...new Set(options)]); // same reagent text from two reactions is shown once
+      // group the reactions that give this product by reagent text (a reagent is shown once, with every name)
+      const byReagent = new Map<string, string[]>();
+      for (const r of this.adj[local[i]].get(local[i + 1])!) {
+        const [name, , reagent] = this.data.reactions[r];
+        byReagent.set(reagent, [...(byReagent.get(reagent) ?? []), name]);
+      }
+      reagents.push([...byReagent.keys()]);
+      reactionNames.push([...byReagent.values()]);
     }
-    return { path: local.map((l) => this.nodeIds[l]), reagents };
+    return { path: local.map((l) => this.nodeIds[l]), reagents, reactionNames };
   }
 }
 

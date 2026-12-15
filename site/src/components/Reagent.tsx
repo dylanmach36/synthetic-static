@@ -61,3 +61,48 @@ export function Reagents({ options }: { options: string[] }) {
     </div>
   );
 }
+
+
+/** Friendlier names for a few internal labels (display only; the chemistry tables are unchanged). */
+const FRIENDLY: Record<string, string> = {
+  PBr3: "Alcohol to Alkyl Bromide (PBr3)",
+  SOCl2: "Chlorination with SOCl2",
+  PCC: "Oxidation with PCC",
+  "Chromic Acid": "Oxidation with Chromic Acid",
+  Lindlar: "Lindlar Reduction",
+  Hydrogenation: "Catalytic Hydrogenation",
+  "NaBH4, Aldehyde": "NaBH4 Reduction",
+  "LiAlH4, Acid": "LiAlH4 Reduction",
+};
+
+export function displayName(name: string): string {
+  if (FRIENDLY[name]) return FRIENDLY[name];
+  if (/^[A-Za-z]+MgBr$/.test(name)) return `Grignard Addition (${name})`;
+  if (/^NaS[A-Za-z]+$/.test(name)) return `Thiolate Substitution (${name})`;
+  return name.replace("H30+", "H3O+"); // typo in one of the original names
+}
+
+/** Formulas get subscripts (Br2 -> Br₂), but mechanism labels such as SN2 and E2 are left alone. */
+function NameText({ text }: { text: string }) {
+  return (
+    <>
+      {text.split(/\b(SN[12]|E[12])\b/).map((part, i) =>
+        i % 2 ? part : <Fragment key={i}>{formatLine(part)}</Fragment>,
+      )}
+    </>
+  );
+}
+
+/** The reaction name(s) printed under a step's arrow; "or" mirrors the list of reagents above it. */
+export function ReactionNames({ names }: { names: string[][] }) {
+  return (
+    <div className="rx-names">
+      {names.map((group, i) => (
+        <Fragment key={i}>
+          {i > 0 && <div className="or">or</div>}
+          <div><NameText text={group.map(displayName).join(" / ")} /></div>
+        </Fragment>
+      ))}
+    </div>
+  );
+}
