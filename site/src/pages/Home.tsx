@@ -1,3 +1,5 @@
+import Stats from "../components/Stats";
+
 export default function Home() {
   return (
     <>
@@ -17,6 +19,7 @@ export default function Home() {
       <p>
         Created by: Dylan Mach
       </p>
+      <Stats />
       <p><a href="https://github.com/dylanmach36/synthetic-static">GitHub link</a></p>
     </>
   );
